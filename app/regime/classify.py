@@ -44,12 +44,60 @@ def ensemble_predict(
     models agreeing, weighted by each model's own posterior probability.
 
     NOTE: raw HMM/GMM states are unordered integers, not regime names. Mapping
-    state index -> {bull, bear, sideways, high_vol, low_vol} requires a labeling
-    step based on each state's mean return/volatility — not yet implemented here.
-    This is the first thing to build and validate in Sprint 2.
+    state index -> {bull, bear, sideways, etc.} is done by inspecting each
+    state's mean return (Sharpe) and volatility.
     """
-    raise NotImplementedError(
-        "Implement state-to-regime-label mapping (by inspecting each state's mean "
-        "return and volatility) before wiring this into the API — unlabeled integer "
-        "states are not useful to a dashboard user."
-    )
+    # 1. Get raw state predictions and posterior probabilities from each model
+    hmm_states = hmm.predict(feature_matrix)
+    gmm_states = gmm.predict(feature_matrix)
+    hmm_probs = hmm.predict_proba(feature_matrix)
+    gmm_probs = gmm.predict_proba(feature_matrix)
+
+    # 2. Create a mapping from integer state to regime label for each model
+    # The feature matrix columns are [volatility, sharpe].
+    # We sort states by their mean Sharpe to identify bull/bear, and by volatility for the rest.
+    hmm_labels = _map_states_to_labels(hmm.means_)
+    gmm_labels = _map_states_to_labels(gmm.means_)
+
+    # 3. Apply the mapping to the predicted states
+    labeled_hmm_states = np.array([hmm_labels[s] for s in hmm_states])
+    labeled_gmm_states = np.array([gmm_labels[s] for s in gmm_states])
+
+    # 4. Calculate ensemble confidence
+    # Confidence is the posterior prob of the predicted state. We average the two models' confidences.
+    hmm_confidence = np.max(hmm_probs, axis=1)
+    gmm_confidence = np.max(gmm_probs, axis=1)
+    ensemble_confidence = (hmm_confidence + gmm_confidence) / 2
+
+    # 5. Determine the final ensemble label (simple majority vote for now)
+    # If states are different, we could add more complex logic, but for now, we just show both.
+    # For a single label output, we could pick the one with higher confidence.
+    # Here, we'll just return the HMM's label as the primary for simplicity.
+    return labeled_hmm_states, ensemble_confidence
+
+
+def _map_states_to_labels(means: np.ndarray) -> dict:
+    """Sorts states by their mean volatility and Sharpe to assign labels."""
+    # means columns: [0] = volatility, [1] = Sharpe ratio
+    # This logic is brittle if states overlap (e.g., highest Sharpe is also highest vol).
+    # A more robust approach is to assign labels with priority.
+    
+    labels = {}
+    
+    # 1. Identify Bull (highest Sharpe) and Bear (lowest Sharpe) states first.
+    sharpe_sorted_indices = np.argsort(means[:, 1])
+    labels[sharpe_sorted_indices[-1]] = "bull"
+    labels[sharpe_sorted_indices[0]] = "bear"
+    
+    # 2. From the remaining states, identify low/high volatility.
+    remaining = [i for i in np.argsort(means[:, 0]) if i not in labels]
+    if remaining:
+        labels[remaining[0]] = "low_vol"
+    if len(remaining) > 1:
+        labels[remaining[-1]] = "high_vol"
+
+    # 3. Any leftover state is 'sideways'.
+    for idx in set(range(len(means))) - set(labels.keys()):
+        labels[idx] = "sideways"
+
+    return labels

@@ -8,6 +8,8 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
 
+from app.strategy.tasks import run_grid_search as run_grid_search_task
+
 app = FastAPI(
     title="AI Market Regime & Strategy Research Console",
     description="Explainable regime detection + strategy backtesting for NSE/BSE and Nifty/Bank Nifty options.",
@@ -52,8 +54,12 @@ def regime_timeline(symbol: str, start: str, end: str):
 @app.post("/strategies/search/run")
 def strategy_search_run(req: StrategySearchRequest):
     """Sprint 3. Should enqueue a Celery job, not run synchronously — grid search
-    across the momentum + mean-reversion grids will take longer than an HTTP timeout."""
-    raise HTTPException(status_code=501, detail="Sprint 3: enqueue app.backtest.run via Celery")
+    across the momentum + mean-reversion grids will take longer than an HTTP timeout.
+    """
+    task = run_grid_search_task.delay(
+        symbols=req.symbols, regime_filter=req.regime_filter
+    )
+    return {"task_id": task.id, "status": "queued"}
 
 
 @app.get("/strategies/leaderboard")

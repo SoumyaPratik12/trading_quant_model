@@ -1,0 +1,27 @@
+{
+	"name": "Quant Regime Console (Docker Compose)",
+	"dockerComposeFile": [
+		"../docker-compose.yml"
+	],
+	"service": "app",
+	"workspaceFolder": "/workspace/quant-regime-console",
+	// Forward the API port
+	"forwardPorts": [8000],
+	// Set up the VS Code UI
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-python.python",
+				"ms-python.vscode-pylance",
+				"charliermarsh.ruff"
+			]
+		}
+	},
+	// This command runs after the container is created, to install dependencies.
+	"postCreateCommand": "pip install -r requirements.txt",
+	// Use 'postStartCommand' to automatically start services.
+    // The '-d' runs it in detached mode.
+	"postStartCommand": "docker compose up -d",
+	// Connect as the default vscode user.
+	"remoteUser": "vscode"
+}

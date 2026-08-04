@@ -2,7 +2,6 @@
 
 See docs/architecture.md §4 (FR-1) and §13 (data-source coverage assumption to validate first).
 """
-from datetime import datetime
 from typing import List
 
 import pandas as pd
@@ -17,12 +16,23 @@ def fetch_ohlcv(symbols: List[str], start_date: str, end_date: str) -> pd.DataFr
     """
     frames = []
     for symbol in symbols:
-        data = yf.download(symbol, start=start_date, end=end_date, progress=False)
+        data = yf.download(
+            symbol, start=start_date, end=end_date, progress=False, auto_adjust=True
+        )
         if data.empty:
-            raise ValueError(f"No data returned for {symbol} in range {start_date}–{end_date}")
-        data = data.reset_index().rename(
+            raise ValueError(
+                f"No data returned for {symbol} in range {start_date}–{end_date}"
+            )
+
+        # Recent yfinance versions return MultiIndex columns like ('Close', 'RELIANCE.NS')
+        if isinstance(data.columns, pd.MultiIndex):
+            data.columns = data.columns.get_level_values(0)
+
+        data = data.reset_index()
+        date_col = "Date" if "Date" in data.columns else "Datetime"
+        data = data.rename(
             columns={
-                "Date": "ts",
+                date_col: "ts",
                 "Open": "open",
                 "High": "high",
                 "Low": "low",

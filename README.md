@@ -29,6 +29,8 @@ docker compose up --build
 # API: http://localhost:8000/docs
 ```
 
+Run everything via Docker Compose only (API, Celery worker, Postgres, Redis). Do not start `uvicorn` or `celery` on the host.
+
 ## Repo layout
 
 ```

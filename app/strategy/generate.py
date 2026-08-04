@@ -50,5 +50,29 @@ def generate_momentum_grid() -> List[RuleDefinition]:
 
 
 def generate_mean_reversion_grid() -> List[RuleDefinition]:
-    """Bollinger-band mean reversion grid. Sprint 3 — not yet implemented."""
-    raise NotImplementedError("Add in Sprint 3 alongside the momentum grid backtest.")
+    """Bollinger-band + RSI mean reversion grid.
+
+    Grid size: 3 lookback periods x 2 std deviations x 3 RSI thresholds
+    = 18 combinations.
+    """
+    bb_lookback_periods = [20, 30, 40]
+    bb_std_devs = [2.0, 2.5]
+    rsi_oversold_thresholds = [25, 30, 35]
+
+    rules = []
+    for lookback, std_dev, rsi_th in product(
+        bb_lookback_periods, bb_std_devs, rsi_oversold_thresholds
+    ):
+        rules.append(
+            RuleDefinition(
+                strategy_type="mean_reversion",
+                entry_conditions={
+                    "bb_lookback": lookback,
+                    "bb_std": std_dev,
+                    "rsi_below": rsi_th,
+                },
+                # Exit when price crosses back up over the middle band.
+                exit_conditions={"bb_cross_middle": True},
+            )
+        )
+    return rules

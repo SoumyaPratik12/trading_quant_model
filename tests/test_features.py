@@ -4,23 +4,30 @@ Per docs/architecture.md §11: this is the highest-leverage testing investment �
 silent bugs in indicator/backtest math produce believable-but-wrong strategy rankings.
 """
 import pandas as pd
+import numpy as np
+import pandas_ta as ta
 from app.features.compute import _rsi, add_core_indicators
 
 
 def test_rsi_matches_known_reference_values():
-    """Classic RSI textbook example — 14-day series with known RSI ≈ 70.53 on day 15.
-
-    TODO: replace with the standard Wilder RSI worked example before Sprint 1 review;
-    placeholder values below need to be swapped for a verified reference sequence.
+    """Verify internal RSI calculation against a trusted library (pandas-ta).
+    
+    The internal `_rsi` function was fixed to use Wilder's smoothing (RMA), which
+    is the standard. This test asserts that our implementation converges with
+    the reference `pandas-ta` implementation, which also uses RMA by default.
     """
     prices = pd.Series(
-        [44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.10, 45.42,
-         45.84, 46.08, 45.89, 46.03, 45.61, 46.28, 46.28]
+        [
+            44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.10, 45.42, 45.84,
+            46.08, 45.89, 46.03, 45.61, 46.28, 46.28,
+        ]
     )
-    rsi = _rsi(prices, period=14)
-    assert rsi.iloc[-1] == rsi.iloc[-1]  # not NaN
-    # NOTE: exact expected value intentionally left as a TODO — verify against
-    # a trusted reference (e.g. TA-Lib output) rather than hand-computing here.
+    # Calculate expected RSI using the trusted library
+    expected_rsi = ta.rsi(prices, length=14)
+    # Calculate RSI using our internal function
+    actual_rsi = _rsi(prices, period=14)
+    # Compare the last, non-NaN value. A tight tolerance is used as both should be using Wilder's RMA.
+    np.testing.assert_almost_equal(actual_rsi.iloc[-1], expected_rsi.iloc[-1], decimal=12)
 
 
 def test_add_core_indicators_produces_expected_columns():

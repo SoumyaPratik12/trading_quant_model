@@ -28,11 +28,42 @@ def run_momentum_backtest(
     grid combination belongs in the feature module, not here. Flagging this coupling
     explicitly since it's an easy place to accidentally recompute features 100+ times.
     """
-    raise NotImplementedError(
-        "Sprint 3: wire feature columns -> vectorbt Portfolio.from_signals(), "
-        "including transaction cost + slippage assumptions per docs/architecture.md §6 "
-        "(NFR: no zero-cost backtests)."
+    # Align features with the price data index for vectorbt
+    features = features_df.set_index("ts").reindex(price_df.set_index("ts").index)
+    price = price_df.set_index("ts")["close"]
+
+    entry = rule.entry_conditions
+    ema_fast = entry["ema_fast"]
+    ema_slow = entry["ema_slow"]
+
+    # --- Generate Signals based on the RuleDefinition ---
+    # 1. EMA Cross
+    fast_ema = features[f"ema_{ema_fast}"]
+    slow_ema = features[f"ema_{ema_slow}"]
+    entries = (fast_ema > slow_ema) & (fast_ema.shift(1) <= slow_ema.shift(1))
+    exits = (fast_ema < slow_ema) & (fast_ema.shift(1) >= slow_ema.shift(1))
+
+    # 2. Apply RSI and ADX filters to entry signals
+    rsi_threshold = entry.get("rsi_above")
+    adx_threshold = entry.get("adx_above")
+    if rsi_threshold is not None:
+        entries &= features["rsi_14"] > rsi_threshold
+    if adx_threshold is not None:
+        entries &= features["adx_14"] > adx_threshold
+
+    # --- Run Backtest with vectorbt ---
+    # Per docs/architecture.md §6, include transaction costs.
+    # Using a flat 10bps (0.1%) for fees + slippage as a reasonable starting point.
+    portfolio = vbt.Portfolio.from_signals(
+        price,
+        entries,
+        exits,
+        fees=0.001,  # 0.1% fee
+        slippage=0.001,  # 0.1% slippage
+        freq="D",  # Daily frequency
     )
+
+    return portfolio.stats()
 
 
 def rank_results(results_df: pd.DataFrame) -> pd.DataFrame:
